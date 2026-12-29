@@ -1,7 +1,5 @@
-gradio
-torch
-transformers
+Flask
+gunicorn
 Pillow
-qdrant-client
+ImageHash
 requests
-numpy
