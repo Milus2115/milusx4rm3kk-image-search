@@ -1,5 +1,1 @@
-Flask
-gunicorn
-Pillow
-ImageHash
-requests
+
