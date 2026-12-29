@@ -35,15 +35,22 @@ def calculate_hash(image):
 def download_product_image(url):
     response = requests.get(
         url,
-        timeout=10,
-        headers={"User-Agent": "MILUSX4RM3KK-ImageSearch/1.0"}
+        timeout=20,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+            "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+            "Referer": "https://www.farfetch.com/"
+        }
     )
+
     response.raise_for_status()
 
     if len(response.content) > MAX_IMAGE_SIZE:
-        return None
+        raise ValueError("Zdjęcie produktu jest za duże.")
 
-    return Image.open(BytesIO(response.content))
+    image = Image.open(BytesIO(response.content))
+    image.load()
+    return image
 
 
 @app.route("/", methods=["GET"])
@@ -77,6 +84,7 @@ def search():
         return jsonify({"error": "Nie można odczytać tego zdjęcia."}), 400
 
     results = []
+    errors = []
 
     for product in load_products():
         if not isinstance(product, dict):
@@ -87,20 +95,18 @@ def search():
         name = product.get("name", "Produkt")
 
         if not image_url or not product_url:
+            errors.append({
+                "product": name,
+                "error": "Brakuje linku do zdjęcia lub produktu."
+            })
             continue
 
         try:
             product_image = download_product_image(image_url)
-            if product_image is None:
-                continue
-
             product_hash = calculate_hash(product_image)
-            distance = query_hash - product_hash
 
-            similarity = round(
-                (1 - distance / 64) * 100,
-                2
-            )
+            distance = query_hash - product_hash
+            similarity = round((1 - distance / 64) * 100, 2)
 
             results.append({
                 "name": name,
@@ -109,8 +115,11 @@ def search():
                 "similarity": similarity
             })
 
-        except Exception:
-            continue
+        except Exception as error:
+            errors.append({
+                "product": name,
+                "error": str(error)[:300]
+            })
 
     results.sort(
         key=lambda item: item["similarity"],
@@ -120,7 +129,8 @@ def search():
     return jsonify({
         "status": "success",
         "count": len(results),
-        "results": results[:MAX_RESULTS]
+        "results": results[:MAX_RESULTS],
+        "diagnostics": errors
     })
 
 
